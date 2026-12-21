@@ -1,0 +1,81 @@
+package com.example.hadesrealm;
+
+import java.io.File;
+import java.io.IOException;
+import org.bukkit.Bukkit;
+import org.bukkit.ChatColor;
+import org.bukkit.Location;
+import org.bukkit.Material;
+import org.bukkit.NamespacedKey;
+import org.bukkit.World;
+import org.bukkit.configuration.file.YamlConfiguration;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.meta.CompassMeta;
+import org.bukkit.plugin.java.JavaPlugin;
+
+/**
+ * The corrupted compass that lurkers sometimes hold and drop.
+ * It is a normal compass item with a custom item model (see the resource pack) that points at a fixed location,
+ * set with /sethadescompass and saved in plugins/HadesRealm/compass.yml.
+ */
+public final class RealmCompass {
+    private final JavaPlugin plugin;
+    private final File file;
+    private Location target;
+
+    public RealmCompass(JavaPlugin plugin) {
+        this.plugin = plugin;
+        this.file = new File(plugin.getDataFolder(), "compass.yml");
+        this.load();
+    }
+
+    private void load() {
+        if (!this.file.exists()) {
+            return;
+        }
+        YamlConfiguration y = YamlConfiguration.loadConfiguration(this.file);
+        World w = Bukkit.getWorld(y.getString("world", ""));
+        if (w == null) {
+            this.plugin.getLogger().warning("compass.yml points at a world that is not loaded; the compass has no target until /sethadescompass is used.");
+            return;
+        }
+        this.target = new Location(w, y.getDouble("x"), y.getDouble("y"), y.getDouble("z"));
+    }
+
+    public Location target() {
+        return this.target == null ? null : this.target.clone();
+    }
+
+    public void setTarget(Location loc) {
+        this.target = loc.clone();
+        YamlConfiguration y = new YamlConfiguration();
+        y.set("world", loc.getWorld().getName());
+        y.set("x", loc.getX());
+        y.set("y", loc.getY());
+        y.set("z", loc.getZ());
+        try {
+            this.plugin.getDataFolder().mkdirs();
+            y.save(this.file);
+        } catch (IOException ex) {
+            this.plugin.getLogger().warning("Could not save compass.yml: " + ex);
+        }
+    }
+
+    /** A fresh corrupted compass pointing at the current target (spins if no target is set yet). */
+    public ItemStack create() {
+        ItemStack it = new ItemStack(Material.COMPASS);
+        CompassMeta m = (CompassMeta) it.getItemMeta();
+        String name = this.plugin.getConfig().getString("compass.name", "&4&kCorrupted Compass");
+        m.setItemName(ChatColor.translateAlternateColorCodes('&', name));
+        NamespacedKey model = NamespacedKey.fromString(this.plugin.getConfig().getString("compass.item-model", "hades:corrupted_compass"));
+        if (model != null) {
+            m.setItemModel(model);
+        }
+        if (this.target != null && this.target.getWorld() != null) {
+            m.setLodestone(this.target.clone());
+            m.setLodestoneTracked(false);
+        }
+        it.setItemMeta(m);
+        return it;
+    }
+}
